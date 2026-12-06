@@ -17,7 +17,7 @@ import yt_dlp
 class BackendTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="Luma teste ação ")
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         with contextlib.redirect_stdout(io.StringIO()):
             self.service = Service(self.root / "settings.json")
         self.events = []
