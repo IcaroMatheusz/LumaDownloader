@@ -3,15 +3,23 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const readline = require('node:readline');
 
+// Isolated profiles for reproducible packaged smoke tests.
+if (process.env.LUMA_USER_DATA) app.setPath('userData', path.resolve(process.env.LUMA_USER_DATA));
+
 let win;
 let backend;
 let backendReady = false;
 let initialSnapshot = null;
+let backendError = null;
 const pending = [];
 
 function emit(payload) {
   if (payload.event === 'snapshot') initialSnapshot = payload;
-  if (payload.event === 'completed' && Notification.isSupported()) {
+  if (initialSnapshot && payload.event === 'settings') initialSnapshot.settings = payload.settings;
+  if (initialSnapshot && payload.event === 'queue') Object.assign(initialSnapshot, {queue: payload.queue, history: payload.history, busy: payload.busy, inspecting: payload.inspecting});
+  if (initialSnapshot && payload.event === 'playlist') initialSnapshot.playlist = payload.playlist;
+  if (payload.event === 'error' && payload.kind === 'backend') backendError = payload;
+  if (payload.event === 'completed' && payload.notify && Notification.isSupported()) {
     new Notification({ title: 'Luma Downloader', body: `${payload.title} foi baixado.` }).show();
   }
   if (win && !win.isDestroyed()) win.webContents.send('backend:event', payload);
@@ -35,25 +43,27 @@ function startBackend() {
       emit(payload);
     } catch { /* Ignore malformed stdout; diagnostics go to stderr. */ }
   });
-  backend.stderr.on('data', (chunk) => console.error('[Luma backend]', chunk.toString()));
+  // Downloader diagnostics can contain signed URLs or credentials. Never log them.
+  backend.stderr.on('data', () => {});
+  backend.stdin.on('error', () => {});
   backend.on('error', (error) => emit({ event: 'error', kind: 'backend', message: `Não foi possível iniciar o mecanismo de downloads: ${error.message}` }));
   backend.on('exit', (code) => {
     backendReady = false;
-    if (code && !app.isQuitting) emit({ event: 'error', kind: 'backend', message: `O mecanismo de downloads foi encerrado (código ${code}).` });
+    if (!app.isQuitting) emit({ event: 'error', kind: 'backend', message: 'O mecanismo de downloads foi encerrado. Feche e reabra o Luma; se persistir, reinstale a versão mais recente.' });
   });
 }
 
 function createWindow() {
   const iconPath = app.isPackaged ? path.join(process.resourcesPath, 'luma.ico') : path.join(__dirname, '..', 'assets', 'luma.ico');
   win = new BrowserWindow({
-    width: 1500, height: 970, minWidth: 1100, minHeight: 720,
+    width: 1400, height: 900, minWidth: 800, minHeight: 600,
     backgroundColor: '#07111b', frame: false, show: false,
     icon: iconPath,
     title: 'Luma Downloader',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
-  win.once('ready-to-show', () => { win.show(); if (initialSnapshot) win.webContents.send('backend:event', initialSnapshot); });
+  win.once('ready-to-show', () => { win.show(); if (initialSnapshot) win.webContents.send('backend:event', initialSnapshot); if (backendError) win.webContents.send('backend:event', backendError); });
 }
 
 app.whenReady().then(() => { startBackend(); createWindow(); });

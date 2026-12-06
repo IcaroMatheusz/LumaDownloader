@@ -20,7 +20,6 @@ const iconFiles = {
   search: "search",
   clock: "clock-3",
   info: "info",
-  tip: "lightbulb",
   check: "check",
   audio: "music-2",
   video: "clapperboard",
@@ -47,6 +46,8 @@ const state = {
   history: [],
   playlist: null,
   busy: false,
+  inspecting: false,
+  ready: false,
   view: "home",
   filter: "Todos",
   category: "Todas",
@@ -123,8 +124,16 @@ function etaText(value) {
 }
 function activeItems() {
   return state.queue.filter((j) =>
-    ["Baixando", "Pausado", "Preparando"].includes(j.status),
+    isActive(j),
   );
+}
+function isActive(job) {
+  return !["Na fila", "Concluído", "Falhou", "Cancelado"].includes(job.status);
+}
+function renderAnalysis() {
+  $("#analysisStatus").hidden = !state.inspecting;
+  $("#addButton").disabled = state.inspecting || !state.ready;
+  $("#addButton").innerHTML = state.inspecting ? '<span class="spinner"></span>Analisando…' : `${icon("download")}${state.settings.automatic ? "Baixar" : "Adicionar à fila"}`;
 }
 function selectedItems() {
   let items = [...state.queue];
@@ -144,7 +153,7 @@ function selectedItems() {
     );
   } else if (state.view === "downloads")
     items = items.filter((j) =>
-      ["Baixando", "Pausado", "Preparando", "Na fila"].includes(j.status),
+      isActive(j) || j.status === "Na fila",
     );
   if (state.category !== "Todas")
     items = items.filter((j) =>
@@ -155,7 +164,7 @@ function selectedItems() {
           : j.category === "playlist" || j.playlistTitle,
     );
   if (state.filter === "Baixando")
-    items = items.filter((j) => j.status === "Baixando");
+    items = items.filter((j) => isActive(j) && j.status !== "Pausado");
   if (state.filter === "Pausados")
     items = items.filter((j) => j.status === "Pausado");
   if (state.filter === "Concluídos")
@@ -213,7 +222,8 @@ function renderFilters() {
 }
 function renderRow(job, index) {
   const pct = Math.max(0, Math.min(100, Number(job.progress) || 0));
-  const inProgress = ["Baixando", "Pausado", "Preparando"].includes(job.status);
+  const inProgress = isActive(job);
+  const indeterminate = inProgress && job.status !== "Pausado" && (job.indeterminate || job.status === "Preparando");
   const canRemove = !inProgress && state.view !== "history";
   const stats =
     job.status === "Baixando"
@@ -223,10 +233,10 @@ function renderRow(job, index) {
         : job.status === "Pausado"
           ? "Download pausado"
           : job.status === "Falhou"
-            ? "Falha no download"
+            ? escapeHtml(job.error || "Tente novamente ou confira o link.")
             : job.status === "Preparando"
               ? "Preparando download…"
-              : "Aguardando início";
+              : inProgress ? escapeHtml(job.status) + "…" : job.status === "Cancelado" ? "Download cancelado" : "Aguardando início";
   const source = job.final || job.folder || "";
   const statusColor =
     job.status === "Concluído"
@@ -234,7 +244,7 @@ function renderRow(job, index) {
       : job.status === "Falhou"
         ? ' style="color:var(--danger)"'
         : "";
-  return `<article class="queue-row" style="animation-delay:${Math.min(index, 8) * 35}ms"><div class="thumbnail-wrap ${job.thumbnail ? "" : "no-thumb"}">${job.thumbnail ? `<img src="${escapeAttr(job.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.opacity='0'">` : icon(job.category === "audio" ? "audio" : job.category === "playlist" ? "playlist" : "video")}<span class="duration-chip">${job.playlistTitle || job.category === "playlist" ? "Playlist" : job.mode === "Áudio" ? "Áudio" : ""}</span></div><div class="job-info"><div class="job-title-row"><div class="job-title" title="${escapeAttr(job.title)}">${escapeHtml(job.title)}</div><span class="status-pill"${statusColor}>${escapeHtml(job.status)}</span></div><div class="job-meta"><span>${icon(job.mode === "Áudio" ? "audio" : "video")} ${escapeHtml(job.format || "")}</span><span class="meta-chip">${escapeHtml(job.quality || "")}</span><span>${icon("file")} ${job.size ? humanSize(job.size) : job.total ? humanSize(job.total) : "Tamanho estimado indisponível"}</span></div><button class="job-open-link" data-reveal="${escapeAttr(source)}" title="${escapeAttr(source)}">${icon("open")}<span>Abrir local do arquivo</span></button></div><div class="job-progress"><div class="progress-line"><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><span>${Math.round(pct)}%</span></div><div class="progress-stats"><span>${icon("clock")} ${stats}</span><span>${job.downloaded ? humanSize(job.downloaded) : ""}</span></div></div><div class="job-controls">${inProgress ? `<button class="icon-button" data-pause title="${job.status === "Pausado" ? "Retomar" : "Pausar"}">${icon(job.status === "Pausado" ? "play" : "pause")}</button>` : ""}${canRemove ? `<button class="icon-button" data-remove="${escapeAttr(job.id)}" title="Remover da fila">${icon("trash")}</button>` : ""}</div></article>`;
+  return `<article class="queue-row" style="animation-delay:${Math.min(index, 8) * 35}ms"><div class="thumbnail-wrap ${job.thumbnail ? "" : "no-thumb"}">${job.thumbnail ? `<img src="${escapeAttr(job.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.opacity='0'">` : icon(job.category === "audio" ? "audio" : job.category === "playlist" ? "playlist" : "video")}<span class="duration-chip">${job.playlistTitle || job.category === "playlist" ? "Playlist" : job.mode === "Áudio" ? "Áudio" : ""}</span></div><div class="job-info"><div class="job-title-row"><div class="job-title" title="${escapeAttr(job.title)}">${escapeHtml(job.title)}</div><span class="status-pill"${statusColor}>${escapeHtml(job.status)}</span></div><div class="job-meta"><span>${icon(job.mode === "Áudio" ? "audio" : "video")} ${escapeHtml(job.format || "")}</span><span class="meta-chip">${escapeHtml(job.quality || "")}</span><span>${icon("file")} ${job.size ? humanSize(job.size) : job.total ? humanSize(job.total) : "Tamanho estimado indisponível"}</span></div><button class="job-open-link" data-reveal="${escapeAttr(source)}" title="${escapeAttr(source)}">${icon("open")}<span>${job.status === "Concluído" ? escapeHtml(job.final) : "Abrir pasta de destino"}</span></button></div><div class="job-progress"><div class="progress-line"><div class="progress-track ${indeterminate ? "indeterminate" : ""}" role="progressbar" aria-label="${escapeAttr(job.status)}" ${indeterminate ? "" : `aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"`}><div class="progress-fill" style="width:${pct}%"></div></div><span>${indeterminate ? "…" : `${Math.round(pct)}%`}</span></div><div class="progress-stats"><span>${icon("clock")} ${stats}</span><span>${job.downloaded ? humanSize(job.downloaded) : ""}</span></div></div><div class="job-controls">${["Baixando", "Pausado"].includes(job.status) ? `<button class="icon-button" data-pause title="${job.status === "Pausado" ? "Retomar" : "Pausar"}">${icon(job.status === "Pausado" ? "play" : "pause")}</button>` : ""}${["Falhou", "Cancelado"].includes(job.status) && state.view !== "history" ? `<button class="icon-button" data-retry="${escapeAttr(job.id)}" title="Tentar novamente">${icon("play")}</button>` : ""}${canRemove ? `<button class="icon-button" data-remove="${escapeAttr(job.id)}" title="Remover da fila">${icon("trash")}</button>` : ""}</div></article>`;
 }
 function renderQueue() {
   const visible = selectedItems();
@@ -274,7 +284,7 @@ function renderQueue() {
     : "Manual · inicie quando estiver pronto";
   $("#pauseButton").innerHTML =
     `${icon(state.queue.some((j) => j.status === "Pausado") ? "play" : "pause")}${state.queue.some((j) => j.status === "Pausado") ? "Retomar" : "Pausar"}`;
-  $("#pauseButton").style.display = state.busy ? "inline-flex" : "none";
+  $("#pauseButton").style.display = state.queue.some(j => ["Baixando", "Pausado"].includes(j.status)) ? "inline-flex" : "none";
   $("#cancelButton").innerHTML = `${icon("close")}Cancelar`;
   $("#cancelButton").style.display = state.busy ? "inline-flex" : "none";
   $("#startButton").innerHTML =
@@ -314,6 +324,7 @@ function renderQueue() {
   $$("[data-remove]").forEach(
     (b) => (b.onclick = () => send("remove", { id: b.dataset.remove })),
   );
+  $$("[data-retry]").forEach(b => b.onclick = () => send("retry", {id: b.dataset.retry}));
   $$("[data-pause]").forEach((b) => (b.onclick = () => send("pause")));
   $$("[data-reveal]").forEach(
     (a) =>
@@ -336,10 +347,14 @@ function renderSidebar() {
         .slice(0, 2)
         .map(
           (j) =>
-            `<div class="active-card"><img src="${escapeAttr(j.thumbnail || "")}" referrerpolicy="no-referrer" onerror="this.style.opacity='0'"><div><div class="active-title">${escapeHtml(j.title)}</div><div class="active-details">${Math.round(j.progress || 0)}% · ${speedText(j.speed)} · ${etaText(j.eta)}</div><div class="active-progress"><span style="width:${Math.min(100, j.progress || 0)}%"></span></div></div></div>`,
+            `<div class="active-card"><img src="${escapeAttr(j.thumbnail || "")}" referrerpolicy="no-referrer" onerror="this.style.opacity='0'"><div><div class="active-title">${escapeHtml(j.title)}</div><div class="active-details">${escapeHtml(j.status)}${j.indeterminate ? "…" : ` · ${Math.round(j.progress || 0)}%`}${j.status === "Baixando" ? ` · ${speedText(j.speed)} · ${etaText(j.eta)}` : ""}</div><div class="active-progress"><span style="width:${Math.min(100, j.progress || 0)}%"></span></div></div></div>`,
         )
         .join("")
     : `<div class="empty-mini">Adicione um link para acompanhar seu progresso.</div>`;
+  // Preserve focused/clicked destination controls while progress events arrive.
+  const quickKey = JSON.stringify([state.mode, state.quality, state.settings.audioFolder, state.settings.videoFolder]);
+  if ($("#quickContent").dataset.key !== quickKey) {
+  $("#quickContent").dataset.key = quickKey;
   $("#quickContent").innerHTML =
     `<button class="quick-entry" id="quickMode"><small>Formato</small><strong>${icon(state.mode === "Áudio" ? "audio" : "video")}<span>${escapeHtml(state.mode)} · ${escapeHtml(state.quality)}</span>${icon("chevron")}</strong></button><button class="quick-entry" id="quickFolder"><small>Pasta de destino</small><strong>${icon("folder")}<span>${escapeHtml(state.mode === "Áudio" ? state.settings.audioFolder : state.settings.videoFolder)}</span>${icon("chevron")}</strong></button>`;
   $("#quickMode").onclick = () => {
@@ -347,19 +362,10 @@ function renderSidebar() {
     render();
     $("#modeSelect .select-trigger").click();
   };
-  $("#quickFolder").onclick = () =>
-    window.luma
-      .chooseFolder(state.mode === "Áudio" ? "audio" : "video")
-      .then(
-        (path) =>
-          path &&
-          send("setFolder", {
-            kind: state.mode === "Áudio" ? "audio" : "video",
-            path,
-          }),
-      );
+  $("#quickFolder").onclick = () => chooseDestination(state.mode === "Áudio" ? "audio" : "video");
+  }
   $("#statusText").innerHTML =
-    `<i class="ok-dot"></i> ${state.busy ? "Processando downloads…" : "Pronto para receber links"}`;
+    `<i class="ok-dot"></i> ${!state.ready ? "Conectando ao mecanismo…" : state.inspecting ? "Analisando link…" : state.busy ? "Processando downloads…" : "Pronto para receber links"}`;
 }
 function renderPlaylistModal() {
   const data = state.playlist;
@@ -427,7 +433,7 @@ function renderSettings() {
   const s = state.settings;
   $("#videoFolderPath").textContent = s.videoFolder || "Pasta não definida";
   $("#audioFolderPath").textContent = s.audioFolder || "Pasta não definida";
-  $("#ffmpegPath").textContent = s.ffmpegLocation || "Não configurado";
+  $("#ffmpegPath").textContent = s.ffmpegLocation || "Incluído no aplicativo";
   setToggle("automaticToggle", s.automatic);
   setToggle("notificationsToggle", s.notifications);
   setToggle("darkToggle", s.dark);
@@ -468,7 +474,7 @@ function render() {
     state.quality = v;
     renderSidebar();
   });
-  $("#addButton").innerHTML = `${icon("plus")}Adicionar à fila`;
+  renderAnalysis();
   $("#pasteButton").innerHTML = `${icon("paste")}Colar link`;
   $("#linkIcon").innerHTML = icon("link");
   $("#settingsOpen").innerHTML = icon("settings");
@@ -477,8 +483,6 @@ function render() {
   $("#close").innerHTML = icon("close");
   $$(".close-modal").forEach((button) => (button.innerHTML = icon("close")));
   $("#quickIcon").innerHTML = icon("settings");
-  $("#tipIcon").innerHTML = icon("tip");
-  $("#dismissTip").innerHTML = icon("close");
   $("#aboutIcon").innerHTML = icon("sparkle");
   $("#infoIcon").innerHTML = icon("info");
   $("#folderIcon").innerHTML = icon("folder");
@@ -504,7 +508,12 @@ function toast(title, detail = "", error = false) {
   $("#toastRegion").append(el);
   setTimeout(() => el.remove(), 4300);
 }
+async function chooseDestination(kind) {
+  const path = await window.luma.chooseFolder(kind);
+  if (path) send("setFolder", {kind, path});
+}
 function addLink(value) {
+  if (state.inspecting || !state.ready) return;
   const url = (value || $("#linkInput").value).trim();
   if (!url) {
     $("#linkInput").focus();
@@ -518,15 +527,20 @@ function addLink(value) {
     );
     return;
   }
-  send("inspect", { url, mode: state.mode, quality: state.quality });
-  $("#linkInput").value = "";
+  state.inspecting = true;
+  renderAnalysis();
+  send("inspect", { url, mode: state.mode, quality: state.quality, sessionConsent: $("#sessionConsent").checked, browser: $("#sessionBrowser").value });
+  $("#sessionConsent").checked = false;
+  $("#sessionBrowser").disabled = true;
   $("#linkInput").focus();
   toast(
     "Link adicionado para análise",
-    "A fila será iniciada automaticamente quando a análise terminar.",
+    state.settings.automatic ? "O download começará após a análise." : "Após a análise, clique em Baixar fila.",
   );
 }
 function bind() {
+  $("#sessionConsent").onchange = () => { $("#sessionBrowser").disabled = !$("#sessionConsent").checked; };
+  document.addEventListener("keydown", e => { if (e.key === "Escape") $$(".select.open").forEach(closeSelect); });
   $("#addButton").onclick = () => addLink();
   $("#linkInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -534,20 +548,12 @@ function bind() {
       addLink();
     }
   });
-  $("#linkInput").addEventListener("paste", (e) => {
-    const text = e.clipboardData?.getData("text") || "";
-    if (text.trim()) {
-      e.preventDefault();
-      $("#linkInput").value = text.trim();
-      addLink(text);
-    }
-  });
   $("#pasteButton").onclick = async () => {
     try {
       const text = await navigator.clipboard.readText();
       if (text) {
         $("#linkInput").value = text;
-        addLink(text);
+
       } else $("#linkInput").focus();
     } catch {
       $("#linkInput").focus();
@@ -568,7 +574,6 @@ function bind() {
   $("#close").onclick = () => window.luma.close();
   $("#settingsOpen").innerHTML = icon("settings");
   $("#themeToggle").onclick = () => toggleSetting("dark", "dark");
-  $("#dismissTip").onclick = () => $(".tip-panel").remove();
   $("#chooseVideoFolder").onclick = async () => {
     const p = await window.luma.chooseFolder("video");
     if (p) send("setFolder", { kind: "video", path: p });
@@ -596,6 +601,8 @@ function bind() {
 window.luma.onBackend((payload) => {
   switch (payload.event) {
     case "snapshot":
+      state.ready = true;
+      state.inspecting = !!payload.inspecting;
       state.settings = { ...state.settings, ...payload.settings };
       state.queue = payload.queue || [];
       state.history = payload.history || [];
@@ -605,6 +612,8 @@ window.luma.onBackend((payload) => {
       if (state.playlist) renderPlaylistModal();
       break;
     case "queue":
+      state.inspecting = !!payload.inspecting;
+      renderAnalysis();
       state.queue = payload.queue || state.queue;
       state.history = payload.history || state.history;
       state.busy = !!payload.busy;
@@ -614,6 +623,7 @@ window.luma.onBackend((payload) => {
     case "settings":
       state.settings = { ...state.settings, ...payload.settings };
       renderSettings();
+      renderAnalysis();
       renderTheme();
       renderQueue();
       renderSidebar();
@@ -624,10 +634,11 @@ window.luma.onBackend((payload) => {
       else if ($("#playlistModal").open) $("#playlistModal").close();
       break;
     case "error":
+      if (payload.kind === "backend") { state.ready = false; state.inspecting = false; renderAnalysis(); }
       showError(payload);
       break;
     case "completed":
-      toast("Download concluído", payload.title);
+      toast("Download concluído", payload.path);
       break;
   }
 });

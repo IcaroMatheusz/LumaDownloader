@@ -9,6 +9,7 @@
     />
     <title>Luma Downloader</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="improvements.css" />
   </head>
   <body>
     <div class="app-shell" id="appShell">
@@ -67,6 +68,7 @@
                 <span class="link-icon" id="linkIcon"></span
                 ><input
                   id="linkInput"
+                  aria-label="Link do vídeo ou playlist"
                   type="url"
                   placeholder="https://www.youtube.com/watch?v=..."
                   autocomplete="off"
@@ -89,8 +91,16 @@
                 <label>QUALIDADE</label>
                 <div class="select" id="qualitySelect"></div>
               </div>
-              <button class="button subtle-button" id="addButton"></button>
+              <button class="button primary-button" id="addButton"></button>
             </div>
+            <div class="session-options">
+              <label><input type="checkbox" id="sessionConsent"> Autorizo usar minha sessão do navegador neste download</label>
+              <select id="sessionBrowser" aria-label="Navegador da sessão" disabled>
+                <option value="firefox">Firefox</option><option value="chrome">Chrome</option><option value="edge">Edge</option><option value="brave">Brave</option>
+              </select>
+              <small>Opcional, para conteúdo que sua conta pode assistir. Cookies são credenciais: usados em memória, sem exportar. O YouTube pode limitar a conta ou recusar o download.</small>
+            </div>
+            <div id="analysisStatus" class="analysis-status" role="status" hidden><span class="spinner"></span> Analisando link…</div>
             <div class="hero-hint" id="heroHint"></div>
           </section>
           <section class="queue-panel panel">
@@ -153,20 +163,6 @@
               <button class="text-action" id="quickSettings">Editar</button>
             </div>
             <div id="quickContent"></div>
-          </section>
-          <section class="panel side-panel tip-panel">
-            <div class="side-title">
-              <h3><span class="side-icon" id="tipIcon"></span> Dica do dia</h3>
-              <button
-                class="icon-button tiny"
-                id="dismissTip"
-                aria-label="Fechar dica"
-              ></button>
-            </div>
-            <p>
-              Você pode adicionar vários links à fila e deixá-los baixar
-              automaticamente.
-            </p>
           </section>
           <section class="panel side-panel about-panel">
             <div class="about-icon"><span id="aboutIcon"></span></div>
@@ -332,7 +328,7 @@
               <div class="setting-icon" id="ffmpegIcon"></div>
               <div>
                 <strong>Localização do ffmpeg.exe</strong
-                ><span id="ffmpegPath">Não configurado</span>
+                ><span id="ffmpegPath">Incluído no aplicativo</span>
               </div>
               <button
                 class="button compact ghost-button"

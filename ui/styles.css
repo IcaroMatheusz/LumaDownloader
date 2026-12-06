@@ -38,7 +38,7 @@ body {
 }
 .app-shell {
   height: 100vh;
-  min-height: 700px;
+  min-height: 0;
   background: var(--bg);
   display: flex;
   flex-direction: column;
@@ -1080,12 +1080,7 @@ button {
   color: var(--green);
   flex: none;
 }
-.tip-panel p {
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--muted);
-  margin: 0;
-}
+
 .about-panel {
   display: flex;
   gap: 12px;

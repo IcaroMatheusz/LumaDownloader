@@ -1,0 +1,77 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*.*.*', '[0-9]*.[0-9]*.[0-9]*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify version
+        shell: pwsh
+        env:
+          VERSION_TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ($env:REF_TYPE -eq 'tag' -and $env:VERSION_TAG.TrimStart('v') -ne $version) { throw 'Tag and package version differ' }
+      - run: npm ci
+      - run: npm run dist
+      - run: npm test
+      - name: Install and smoke test outside checkout
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'Luma teste ação/app'
+          New-Item -ItemType Directory -Force (Split-Path $app) | Out-Null
+          $installer = Get-ChildItem electron-dist/Luma-Downloader-Setup-*.exe
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$app" -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Installer failed' }
+          if (-not (Test-Path "$app/Luma Downloader.exe")) { throw 'Installed executable missing' }
+          .luma-backend-venv/Scripts/python.exe scripts/smoke_backend.py --backend "$app/resources/backend/LumaBackend.exe" --output "$env:RUNNER_TEMP/Luma teste ação/downloads"
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged smoke test failed' }
+      - name: Hash installer
+        shell: pwsh
+        run: |
+          $asset = Get-ChildItem electron-dist/Luma-Downloader-Setup-*.exe
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($asset.Name)" | Set-Content electron-dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            electron-dist/Luma-Downloader-Setup-*.exe
+            electron-dist/SHA256SUMS.txt
+          if-no-files-found: error
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release-assets
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          gh release create "$TAG" release-assets/* --verify-tag --title "Luma Downloader $VERSION" --notes-file "releases/$VERSION.md"

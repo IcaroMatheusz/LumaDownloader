@@ -41,3 +41,25 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+# Dependências distribuídas na versão 2.9.0
+
+O instalador inclui executáveis separados de FFmpeg e ffprobe 9.1 essentials,
+distribuídos por Gyan sob GPL v3. O arquivo original `LICENSE` e o `README.txt`
+com configuração e referência exata ao código-fonte estão em
+`resources/backend/tools/FFmpeg-LICENSE.txt` e `FFmpeg-README.txt`.
+Fonte da compilação: https://github.com/GyanD/codexffmpeg/releases/tag/9.1
+Código FFmpeg indicado pelo distribuidor: https://github.com/FFmpeg/FFmpeg/commit/74e4393595
+Instruções e bibliotecas da distribuição: https://www.gyan.dev/ffmpeg/builds/
+
+Deno 2.9.8 é distribuído sob MIT, com texto de licença em
+`resources/backend/tools/Deno-LICENSE.md`. Código-fonte e avisos:
+https://github.com/denoland/deno/tree/v2.9.8
+
+yt-dlp 2026.12.6 (Unlicense), yt-dlp-ejs 0.9.0 e suas dependências são
+incluídos no backend Python. Licenças e fontes:
+https://github.com/yt-dlp/yt-dlp/blob/2026.12.6/THIRD_PARTY_LICENSES.txt
+https://github.com/yt-dlp/ejs
+Python: https://docs.python.org/3/license.html
+PyInstaller: https://pyinstaller.org/en/stable/license.html
+Electron: https://github.com/electron/electron/blob/v38.8.6/LICENSE
+Os arquivos `LICENSE.electron.txt` e `LICENSES.chromium.html` acompanham o aplicativo.
