@@ -6,8 +6,8 @@
   "scripts": {
     "start": "electron .",
     "build:backend": "powershell -ExecutionPolicy Bypass -File ./build-backend.ps1",
-    "portable": "npm run prepare:tools && npm run build:backend && electron-builder --dir",
-    "dist": "npm run prepare:tools && npm run build:backend && electron-builder --win nsis",
+    "portable": "npm run prepare:tools && npm run build:backend && electron-builder --dir --publish never",
+    "dist": "npm run prepare:tools && npm run build:backend && electron-builder --win nsis --publish never",
     "prepare:tools": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/prepare-tools.ps1",
     "test": ".luma-backend-venv\\Scripts\\python.exe -m unittest discover -s tests -v"
   },
