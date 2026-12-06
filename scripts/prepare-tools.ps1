@@ -1,4 +1,7 @@
 $ErrorActionPreference = 'Stop'
+# PowerShell 7 runners can pass a PSModulePath without Windows PowerShell modules
+# to this 5.1 child process. Restore the host's built-in module directory.
+$env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + $env:PSModulePath
 $ProgressPreference = 'SilentlyContinue'
 $Root = Split-Path $PSScriptRoot -Parent
 $Cache = Join-Path $Root '.tools/downloads'
